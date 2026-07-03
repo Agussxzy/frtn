@@ -25,6 +25,10 @@ const User = db.define("User", {
   referral_rewarded: {
     type: DataTypes.INTEGER,
     defaultValue: 0
+  },
+  balance: {
+    type: DataTypes.INTEGER,
+    defaultValue: 0
   }
 });
 

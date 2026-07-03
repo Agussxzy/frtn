@@ -50,6 +50,7 @@ function getJeda() {
 }
 
 function setJeda(userId, type, jeda) {
+	if (!data.cooldown[userId]) data.cooldown[userId] = {};
 	data.cooldown[userId][type] = jeda;
 	saveStorage();
 }

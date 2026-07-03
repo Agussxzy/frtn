@@ -4,18 +4,22 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1",
+    "test": "jest --coverage",
     "start": "node index.js"
   },
   "keywords": [],
   "author": "",
   "license": "ISC",
   "dependencies": {
-    "dotenv": "^17.2.3",
     "axios": "^1.11.0",
+    "dotenv": "^17.2.3",
+    "ecc-universal": "^2.0.0",
     "node-cron": "^4.2.1",
     "node-telegram-bot-api": "^0.66.0",
     "sequelize": "^6.37.7",
     "sqlite3": "^5.1.7"
+  },
+  "devDependencies": {
+    "jest": "^30.4.2"
   }
 }

@@ -4,6 +4,7 @@ const broadcash = require("../module/bc.js");
 const createAcount = require("../module/UploadAcount.js");
 const getDate = require("../module/Date.js");
 const user = require("../model/User.js");
+const Server = require("../model/Server.js");
 const baseUrlApi = process.env.baseUrl;
 const baseUrlFree = process.env.baseUrlfree;
 const port = process.env.port;
@@ -180,14 +181,17 @@ ${remaining > 0
 					setlastMesage_id(userId, sent.message_id);
 					return;
 				}
-				console.log(`${baseUrlApi}:${port}/api/ssh/create`);
+				const body = {
+					user: `prem-ssh-${userId}`,
+					password: Math.random().toString(36).substring(2, 10),
+					ip: "2",
+					exp: "30"
+				};
 				const res = await axios.post(
-					`${baseUrlApi}:${port}/api/ssh/create`
+					`${baseUrlApi}:${port}/api/ssh/create`,
+					body
 				);
-				console.log(res);
 				const raw = res.data.data;
-
-				// ubah \\n menjadi newline beneran
 				const message = raw.replace(/\\n/g, "\n");
 
 				bot.sendMessage(chatId, message, {
@@ -235,14 +239,17 @@ ${remaining > 0
 					setlastMesage_id(userId, sent.message_id);
 					return;
 				}
-				console.log(`${baseUrlApi}:${port}/api/ssh/create`);
+				const body = {
+					user: `prem-vm-${userId}`,
+					kouta: "900",
+					ip: "2",
+					exp: "30"
+				};
 				const res = await axios.post(
-					`${baseUrlApi}:${port}/api/vmess/create`
+					`${baseUrlApi}:${port}/api/vmess/create`,
+					body
 				);
-				console.log(res);
 				const raw = res.data.data;
-
-				// ubah \\n menjadi newline beneran
 				const message = raw.replace(/\\n/g, "\n");
 
 				bot.sendMessage(chatId, message, {
@@ -396,6 +403,234 @@ Status kamu menjadi *Premium* 🎉
 			}
 		}
 
+		if (query.data === "freeServers") {
+  try {
+    await bot.deleteMessage(chatId, lastMesageid[userId]);
+    const sent = await bot.sendMessage(chatId, "Pilih server gratis:", {
+      reply_markup: {
+        inline_keyboard: [
+          [
+            { text: "SSH", callback_data: "getSSH" },
+            { text: "V2RAY", callback_data: "getV2RAY" }
+          ],
+          [
+            { text: "« Kembali", callback_data: "mainMenu" }
+          ]
+        ]
+      }
+    });
+    setlastMesage_id(userId, sent.message_id);
+  } catch (e) {
+    console.log(e);
+  }
+}
+
+		if (query.data === "topUp") {
+  try {
+    await bot.deleteMessage(chatId, lastMesageid[userId]);
+    const amounts = [5000, 10000, 25000, 50000, 100000];
+    const keyboard = [];
+    const row = [];
+    amounts.forEach((a, i) => {
+      row.push({ text: formatRupiahRp(a), callback_data: `topUp_${a}` });
+      if (row.length === 3 || i === amounts.length - 1) {
+        keyboard.push([...row]);
+        row.length = 0;
+      }
+    });
+    keyboard.push([{ text: "« Kembali", callback_data: "mainMenu" }]);
+    const sent = await bot.sendMessage(chatId, "Pilih nominal top-up:", {
+      reply_markup: { inline_keyboard: keyboard }
+    });
+    setlastMesage_id(userId, sent.message_id);
+  } catch (e) {
+    console.log(e);
+  }
+}
+
+		if (query.data.startsWith("topUp_") && !isNaN(Number(query.data.replace("topUp_", "")))) {
+  const amount = Number(query.data.replace("topUp_", ""));
+  try {
+    await bot.deleteMessage(chatId, lastMesageid[userId]);
+
+    const res = await axios.get("https://api.adijayavpn.cloud/api/deposit", {
+      params: { amount, apikey: payApi }
+    });
+
+    const sent = await bot.sendPhoto(chatId, res.data.data.qris_url, {
+      caption: `🧾 Invoice Top-Up\n\nOrder ID: ${res.data.data.transaction_id}\nJumlah: ${formatRupiahRp(res.data.data.total_amount)}\n\nSilakan scan QRIS di atas untuk menyelesaikan pembayaran.`
+    });
+
+    const startTime = Date.now();
+    const timeout = 8 * 60 * 1000;
+    while (Date.now() - startTime < timeout) {
+      try {
+        const result = await axios.get("https://api.adijayavpn.cloud/api/status/payment", {
+          params: { transaction_id: res.data.data.transaction_id, apikey: payApi }
+        });
+
+        if (result.data.paid) {
+          const u = await user.findByPk(userId);
+          if (u) {
+            u.balance += amount;
+            await u.save();
+          }
+          await bot.deleteMessage(chatId, sent.message_id);
+          await bot.sendMessage(chatId, `✅ Top-up berhasil!\n💰 Saldo: ${formatRupiahRp(u ? u.balance : amount)}`);
+          return;
+        }
+        await new Promise(resolve => setTimeout(resolve, 3000));
+      } catch (err) {
+        console.error("Error:", err);
+      }
+    }
+
+    await bot.deleteMessage(chatId, sent.message_id);
+    bot.sendMessage(chatId, "⏳ Waktu pembayaran habis.");
+  } catch (err) {
+    console.error(err);
+    bot.sendMessage(chatId, "❌ Gagal memproses top-up. Silakan hubungi admin.");
+  }
+}
+
+		if (query.data === "premiumServers") {
+  try {
+    await bot.deleteMessage(chatId, lastMesageid[userId]);
+    const servers = await Server.findAll();
+    const keyboard = servers.map(s => [{
+      text: `🖥️ ${s.name}`,
+      callback_data: `server_${s.id}`
+    }]);
+    keyboard.push([{ text: "« Kembali", callback_data: "mainMenu" }]);
+    const sent = await bot.sendMessage(chatId, "Pilih server:", {
+      reply_markup: { inline_keyboard: keyboard }
+    });
+    setlastMesage_id(userId, sent.message_id);
+  } catch (e) {
+    console.log(e);
+  }
+}
+
+		if (query.data === "mainMenu") {
+  try {
+    await bot.deleteMessage(chatId, lastMesageid[userId]);
+    const sent = await bot.sendMessage(chatId, "Welcome to GalangBot\n\nSilakan pilih menu:", {
+      parse_mode: "HTML",
+      reply_markup: {
+        inline_keyboard: [
+          [
+            { text: "Premium Servers", callback_data: "premiumServers" }
+          ],
+          [
+            { text: "Free Servers", callback_data: "freeServers" }
+          ],
+          [
+            { text: "💰 Top Up", callback_data: "topUp" },
+            { text: "👥 Undang Teman", callback_data: "inviteFriend" }
+          ]
+        ]
+      }
+    });
+    setlastMesage_id(userId, sent.message_id);
+  } catch (e) {
+    console.log(e);
+  }
+}
+
+		if (query.data.startsWith("server_")) {
+  const serverId = query.data.replace("server_", "");
+  try {
+    await bot.deleteMessage(chatId, lastMesageid[userId]);
+    const server = await Server.findByPk(serverId);
+    if (!server) return bot.sendMessage(chatId, "Server tidak ditemukan");
+    const sent = await bot.sendMessage(chatId, `Pilih tipe akun untuk ${server.name}:`, {
+      reply_markup: {
+        inline_keyboard: [
+          [{ text: "🚀 SSH", callback_data: `serverAcc_${serverId}_ssh` }],
+          [{ text: "📡 VMess", callback_data: `serverAcc_${serverId}_vmess` }],
+          [{ text: "🔗 VLESS", callback_data: `serverAcc_${serverId}_vless` }],
+          [{ text: "🛡️ Trojan", callback_data: `serverAcc_${serverId}_trojan` }],
+          [{ text: "« Kembali", callback_data: "premiumServers" }]
+        ]
+      }
+    });
+    setlastMesage_id(userId, sent.message_id);
+  } catch (e) {
+    console.log(e);
+  }
+}
+
+		if (query.data.startsWith("serverAcc_") && !query.data.includes("Exp_")) {
+  try {
+    const parts = query.data.replace("serverAcc_", "").split("_");
+    const serverId = parts[0];
+    const type = parts[1];
+    const server = await Server.findByPk(serverId);
+    if (!server) return bot.sendMessage(chatId, "Server tidak ditemukan");
+
+    await bot.deleteMessage(chatId, lastMesageid[userId]);
+
+    const prices = server.prices ? JSON.parse(server.prices) : {};
+    const expiries = server.expiries.split(",").filter(Boolean);
+    const keyboard = [];
+    const row = [];
+    expiries.forEach((d, i) => {
+      const price = prices[d] ? `Rp${Number(prices[d]).toLocaleString("id-ID")}` : "";
+      row.push({ text: `${d} Hari${price ? ` (${price})` : ""}`, callback_data: `serverAccExp_${serverId}_${type}_${d}` });
+      if (row.length === 3 || i === expiries.length - 1) {
+        keyboard.push([...row]);
+        row.length = 0;
+      }
+    });
+    keyboard.push([{ text: "« Kembali", callback_data: `server_${serverId}` }]);
+
+    const sent = await bot.sendMessage(chatId, `Pilih masa berlaku untuk ${type.toUpperCase()}:`, {
+      reply_markup: { inline_keyboard: keyboard }
+    });
+    setlastMesage_id(userId, sent.message_id);
+  } catch (e) {
+    console.log(e);
+  }
+}
+
+		if (query.data.startsWith("serverAccExp_")) {
+  try {
+    const parts = query.data.replace("serverAccExp_", "").split("_");
+    const serverId = parts[0];
+    const type = parts[1];
+    const exp = parts[2];
+
+    await bot.deleteMessage(chatId, lastMesageid[userId]);
+
+    const server = await Server.findByPk(serverId);
+    const prices = server?.prices ? JSON.parse(server.prices) : {};
+    const price = Number(prices[exp]) || 0;
+
+    if (price > 0) {
+      const u = await user.findByPk(userId);
+      if (!u || u.balance < price) {
+        const sent = await bot.sendMessage(chatId,
+          `⚠️ Saldo tidak cukup!\n\n💰 Saldo: ${formatRupiahRp(u ? u.balance : 0)}\n💳 Harga: ${formatRupiahRp(price)}\n\nSilakan top-up melalui menu utama.`, {
+          reply_markup: {
+            inline_keyboard: [
+              [{ text: "💰 Top Up", callback_data: "topUp" }],
+              [{ text: "« Kembali", callback_data: `serverAcc_${serverId}_${type}` }]
+            ]
+          }
+        });
+        setlastMesage_id(userId, sent.message_id);
+        return;
+      }
+    }
+
+    setUserStep(userId, { step: "premAccUser", data: { serverId, type, exp } });
+    const sent = await bot.sendMessage(chatId, "Masukkan username:");
+    setlastMesage_id(userId, sent.message_id);
+  } catch (e) {
+    console.log(e);
+  }
+}
+
 		if (query.data == "getSSH") {
   // hapus pesan lama
   try {
@@ -430,9 +665,15 @@ Status kamu menjadi *Premium* 🎉
   // 2️⃣ COBA API
   // ======================
   try {
+    const body = {
+      user: `free-ssh-${userId}`,
+      password: Math.random().toString(36).substring(2, 10),
+      ip: "2",
+      exp: "7"
+    };
     const res = await axios.post(
       `${baseUrlFree}:${port}/api/ssh/create`,
-      {},
+      body,
       { timeout: 10000 }
     );
 
@@ -513,9 +754,15 @@ Status kamu menjadi *Premium* 🎉
   // 2️⃣ COBA API
   // ======================
   try {
+    const body = {
+      user: `free-vm-${userId}`,
+      kouta: "10",
+      ip: "2",
+      exp: "7"
+    };
     const res = await axios.post(
       `${baseUrlFree}:${port}/api/vmess/create`,
-      {},
+      body,
       { timeout: 10000 }
     );
 

@@ -10,7 +10,7 @@ async function createUser(userId, username) {
 });
 		const res = "berhasil membuat user";
 		console.log(res);
-		return { res, users, created };
+		return { res, user, created };
 	} catch (e) {
 		const res = "gagal membuat user";
 		console.log(res, e);

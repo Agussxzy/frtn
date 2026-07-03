@@ -9,6 +9,7 @@ const deleteExpiredData = require("./module/deleteAccountExp.js");
 const path = require("path");
 const dbPath = path.join(__dirname, "db.sqlite");const db = require("./config/db");
 require("./model/User"); // penting agar model terload
+require("./model/Server");
 const checkPremium = require("./module/deletePrrmiumExp.js");
 
 db.sync({ alter: true })

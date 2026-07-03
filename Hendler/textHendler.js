@@ -12,6 +12,7 @@ const {
 } = require("../module/Session.js");
 const akun = require("../model/Account.js");
 const User = require("../model/User.js");
+const Server = require("../model/Server.js");
 const CHANNEL_ID = -1003157492398;
 async function checkJoin(bot, userId) {
 	try {
@@ -63,6 +64,7 @@ async function checkReferralReward(user) {
 }
 
 module.exports = bot => {
+
 	bot.onText(/\/start(?:\s+(\d+))?/, async (msg, match) => {
   const userId = msg.from.id;
   const chatId = msg.chat.id;
@@ -159,15 +161,13 @@ module.exports = bot => {
       reply_markup: {
         inline_keyboard: [
           [
-            { text: "GET SSH PREMIUM", callback_data: "getSSHPrem" },
-            { text: "GET V2RAY PREMIUM", callback_data: "getV2RAYPrem" }
+            { text: "Premium Servers", callback_data: "premiumServers" }
           ],
           [
-            { text: "GET SSH", callback_data: "getSSH" },
-            { text: "GET V2RAY", callback_data: "getV2RAY" }
+            { text: "Free Servers", callback_data: "freeServers" }
           ],
           [
-            { text: "Upgrade Premium", callback_data: "buyPrem" },
+            { text: "💰 Top Up", callback_data: "topUp" },
               { text: "👥 Undang Teman", callback_data: "inviteFriend" }
           ]
         ]
@@ -232,6 +232,46 @@ Terima kasih sudah menggunakan bot ini 💙`;
 		bot.sendMessage(chatId, message);
 	});
 
+	bot.onText(/\/admin/, async (msg) => {
+		const userId = msg.from.id;
+		const chatId = msg.chat.id;
+		if (!isOwner(userId)) {
+			return bot.sendMessage(chatId, "Anda tidak memiliki akses!");
+		}
+		const text = `📋 <b>Menu Admin</b>
+
+👤 <code>/addprem &lt;userId&gt; &lt;hari&gt;</code>
+   Tambah premium user
+
+📊 <code>/statistik</code>
+   Statistik bot
+
+📂 <code>/getdata</code>
+   Export semua data user
+
+🖥️ <code>/addserver &lt;nama&gt; &lt;baseUrl&gt; &lt;port&gt;</code>
+   Tambah server premium
+
+🗑️ <code>/delserver &lt;id&gt;</code>
+   Hapus server premium
+
+📋 <code>/listservers</code>
+   Daftar server premium
+
+⚙️ <code>/setexpiry &lt;serverId&gt; &lt;hari1,hari2,...&gt;</code>
+   Atur opsi expiry server
+
+💰 <code>/setprice &lt;serverId&gt; &lt;hari&gt; &lt;harga&gt;</code>
+   Atur harga per expiry (contoh: /setprice 1 30 15000)
+
+💳 <code>/addsaldo &lt;userId&gt; &lt;jumlah&gt;</code>
+   Tambah saldo user manual
+
+⚙️ <code>/ownerp</code>
+   Panel owner (upload akun, broadcast)`;
+		bot.sendMessage(chatId, text, { parse_mode: "HTML" });
+	});
+
  bot.onText(/\/addprem (\d+) (\d+)/, async (msg, match) => {
 		const targetId = match[1]
 		const userId = msg.from.id;
@@ -248,6 +288,125 @@ Terima kasih sudah menggunakan bot ini 💙`;
 		bot.sendMessage(targetId, `Selamat Anda telah menjadi premium selama ${day} day`);
 	});
 	
+	bot.onText(/\/addserver (.+) (.+) (.+)/, async (msg, match) => {
+		const userId = msg.from.id;
+		const chatId = msg.chat.id;
+		if (!isOwner(userId)) {
+			return bot.sendMessage(chatId, "Anda tidak memiliki akses!");
+		}
+		const name = match[1];
+		const baseUrl = match[2];
+		const port = match[3];
+		try {
+			await Server.create({ name, baseUrl, port });
+			bot.sendMessage(chatId, `✅ Server "${name}" berhasil ditambahkan`);
+		} catch (err) {
+			bot.sendMessage(chatId, "❌ Gagal menambahkan server");
+			console.error(err);
+		}
+	});
+
+	bot.onText(/\/delserver (\d+)/, async (msg, match) => {
+		const userId = msg.from.id;
+		const chatId = msg.chat.id;
+		if (!isOwner(userId)) {
+			return bot.sendMessage(chatId, "Anda tidak memiliki akses!");
+		}
+		const id = match[1];
+		try {
+			const server = await Server.findByPk(id);
+			if (!server) return bot.sendMessage(chatId, "Server tidak ditemukan");
+			await server.destroy();
+			bot.sendMessage(chatId, `✅ Server "${server.name}" berhasil dihapus`);
+		} catch (err) {
+			bot.sendMessage(chatId, "❌ Gagal menghapus server");
+			console.error(err);
+		}
+	});
+
+	bot.onText(/\/listservers/, async (msg) => {
+		const userId = msg.from.id;
+		const chatId = msg.chat.id;
+		if (!isOwner(userId)) {
+			return bot.sendMessage(chatId, "Anda tidak memiliki akses!");
+		}
+		try {
+			const servers = await Server.findAll();
+			if (servers.length === 0) return bot.sendMessage(chatId, "Belum ada server.");
+			let text = "📋 Daftar Server:\n\n";
+			servers.forEach(s => {
+				text += `🆔 ${s.id} — ${s.name}\n   ${s.baseUrl}:${s.port}\n\n`;
+			});
+			bot.sendMessage(chatId, text);
+		} catch (err) {
+			bot.sendMessage(chatId, "❌ Gagal mengambil data server");
+			console.error(err);
+		}
+	});
+
+	bot.onText(/\/setexpiry (\d+) (.+)/, async (msg, match) => {
+		const userId = msg.from.id;
+		const chatId = msg.chat.id;
+		if (!isOwner(userId)) {
+			return bot.sendMessage(chatId, "Anda tidak memiliki akses!");
+		}
+		const serverId = match[1];
+		const days = match[2];
+		try {
+			const server = await Server.findByPk(serverId);
+			if (!server) return bot.sendMessage(chatId, "Server tidak ditemukan");
+			server.expiries = days;
+			await server.save();
+			bot.sendMessage(chatId, `✅ Expiry server "${server.name}" diubah ke: ${days}`);
+		} catch (err) {
+			bot.sendMessage(chatId, "❌ Gagal mengubah expiry");
+			console.error(err);
+		}
+	});
+
+	bot.onText(/\/setprice (\d+) (\d+) (\d+)/, async (msg, match) => {
+		const userId = msg.from.id;
+		const chatId = msg.chat.id;
+		if (!isOwner(userId)) {
+			return bot.sendMessage(chatId, "Anda tidak memiliki akses!");
+		}
+		const serverId = match[1];
+		const days = match[2];
+		const amount = match[3];
+		try {
+			const server = await Server.findByPk(serverId);
+			if (!server) return bot.sendMessage(chatId, "Server tidak ditemukan");
+			const prices = server.prices ? JSON.parse(server.prices) : {};
+			prices[days] = amount;
+			server.prices = JSON.stringify(prices);
+			await server.save();
+			bot.sendMessage(chatId, `✅ Harga ${days} hari di server "${server.name}" diubah ke: Rp${amount.toLocaleString("id-ID")}`);
+		} catch (err) {
+			bot.sendMessage(chatId, "❌ Gagal mengubah harga");
+			console.error(err);
+		}
+	});
+
+	bot.onText(/\/addsaldo (\d+) (\d+)/, async (msg, match) => {
+		const userId = msg.from.id;
+		const chatId = msg.chat.id;
+		if (!isOwner(userId)) {
+			return bot.sendMessage(chatId, "Anda tidak memiliki akses!");
+		}
+		const targetId = match[1];
+		const amount = Number(match[2]);
+		try {
+			const u = await User.findByPk(targetId);
+			if (!u) return bot.sendMessage(chatId, "User tidak ditemukan");
+			u.balance += amount;
+			await u.save();
+			bot.sendMessage(chatId, `✅ Saldo user ${targetId} bertambah Rp${amount.toLocaleString("id-ID")}`);
+		} catch (err) {
+			bot.sendMessage(chatId, "❌ Gagal menambah saldo");
+			console.error(err);
+		}
+	});
+
 	bot.onText(/\/getdata/, async (msg) => {
   const userId = msg.from.id;
   const chatId = msg.chat.id;
